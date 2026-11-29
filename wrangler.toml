@@ -1,3 +1,5 @@
+# wrangler.toml
+name = 'aethex-flowa'
 name = "aethex-flow"
 compatibility_date = "2026-11-01"
 pages_build_output_dir = "./dist"
@@ -14,7 +16,7 @@ CLOUDFLARED_LOCAL_GATEWAY = "http://127.0.1.1:251"
 
 # Production Secrets (bind via Cloudflare Pages dashboard or `wrangler pages secret put`):
 # - GEMINI_API_KEY
-# - ADMIN_GATEWAY_TOKEN
+ADMIN_GATEWAY_TOKEN= "admin-aethexflow"
 # - ANTHROPIC_API_KEY (optional multi-model admin routing)
 # - OPENAI_API_KEY (optional multi-model admin routing)
 # - XAI_API_KEY (optional multi-model admin routing)
@@ -23,5 +25,26 @@ CLOUDFLARED_LOCAL_GATEWAY = "http://127.0.1.1:251"
 # Bind your Cloudflare D1 database for site updates & audit logs:
 # [[d1_databases]]
 # binding = "DB"
-# database_name = "aethexflow_admin_db"
-# database_id = "YOUR_D1_DATABASE_ID"
+# database_name = "aethexflow-production"
+# database_id = "628936fd-1a1e-41fd-b085-441c74c9e586"
+
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "WORKER-NAME",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-02-04",
+  "observability": {
+    "enabled": true
+  },
+
+  // Add this to your wrangler.jsonc
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "4a9e80c97abb4fa385f37a3f6f0ed255",
+      
+      // Optional: preview_id used when running `wrangler dev` for local dev
+      "preview_id": "<ID_OF_PREVIEW_KV_NAMESPACE_FOR_LOCAL_DEVELOPMENT>"
+    }
+  ]
+}
