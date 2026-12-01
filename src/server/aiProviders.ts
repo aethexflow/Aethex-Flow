@@ -1,4 +1,5 @@
-import { GoogleGenAI, Type, FunctionDeclaration } from '@google/genai';
+export type FunctionDeclaration = any;
+export const Type = { OBJECT: 'OBJECT', STRING: 'STRING' };
 
 export interface ProviderProfile {
   id: 'auto' | 'fast-edge' | 'deep-reasoning' | 'code-architect' | 'vision-docs';
@@ -197,24 +198,11 @@ export function deriveChatAction(
 }
 
 export class MultiProviderAIEngine {
-  private readonly geminiClient: GoogleGenAI | null;
+  constructor(private readonly env: any = process.env) {}
 
-  constructor(private readonly env: NodeJS.ProcessEnv = process.env) {
-    const rawKey = env.GEMINI_API_KEY?.trim();
-    const validKey = rawKey && !rawKey.startsWith('MY_') ? rawKey : undefined;
-    this.geminiClient = validKey
-      ? new GoogleGenAI({
-          apiKey: validKey,
-          httpOptions: {
-            headers: { 'User-Agent': 'aistudio-build' },
-          },
-        })
-      : null;
-  }
-
-  private getConfiguredBackendIds(): Array<'gemini' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> {
-    const ids: Array<'gemini' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> = [];
-    if (this.geminiClient) ids.push('gemini');
+  private getConfiguredBackendIds(): Array<'cloudflare-ai' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> {
+    const ids: Array<'cloudflare-ai' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> = [];
+    if (this.env?.AI) ids.push('cloudflare-ai');
     if (this.env.ANTHROPIC_API_KEY?.trim()) ids.push('anthropic');
     if (this.env.OPENAI_API_KEY?.trim()) ids.push('openai');
     if (this.env.GROQ_API_KEY?.trim()) ids.push('groq');
@@ -275,21 +263,21 @@ export class MultiProviderAIEngine {
   private resolveOrderForProfile(
     profileId: string | undefined,
     hasBinaryMedia: boolean
-  ): Array<'gemini' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> {
+  ): Array<'cloudflare-ai' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'> {
     const configured = this.getConfiguredBackendIds();
     if (configured.length === 0) return [];
 
-    let preference: Array<'gemini' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'>;
+    let preference: Array<'cloudflare-ai' | 'anthropic' | 'openai' | 'groq' | 'grok' | 'openrouter'>;
     if (hasBinaryMedia || profileId === 'vision-docs') {
-      preference = ['gemini', 'openai', 'anthropic', 'openrouter', 'groq', 'grok'];
+      preference = ['cloudflare-ai', 'openai', 'anthropic', 'openrouter', 'groq', 'grok'];
     } else if (profileId === 'deep-reasoning') {
-      preference = ['anthropic', 'gemini', 'openai', 'openrouter', 'grok', 'groq'];
+      preference = ['anthropic', 'cloudflare-ai', 'openai', 'openrouter', 'grok', 'groq'];
     } else if (profileId === 'fast-edge') {
-      preference = ['groq', 'gemini', 'openai', 'openrouter', 'grok', 'anthropic'];
+      preference = ['groq', 'cloudflare-ai', 'openai', 'openrouter', 'grok', 'anthropic'];
     } else if (profileId === 'code-architect') {
-      preference = ['anthropic', 'openai', 'gemini', 'openrouter', 'groq', 'grok'];
+      preference = ['anthropic', 'openai', 'cloudflare-ai', 'openrouter', 'groq', 'grok'];
     } else {
-      preference = ['gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'grok'];
+      preference = ['cloudflare-ai', 'anthropic', 'openai', 'groq', 'openrouter', 'grok'];
     }
     return preference.filter((id) => configured.includes(id));
   }
@@ -340,12 +328,8 @@ Rules:
 
     for (const provider of providerOrder) {
       try {
-        if (provider === 'gemini' && this.geminiClient) {
-          const result = await this.callGemini(
-            input,
-            systemInstruction,
-            actionMeta
-          );
+        if (provider === 'cloudflare-ai' && this.env?.AI) {
+          const result = await this.callCloudflareAI(input, systemInstruction, actionMeta);
           if (result) return result;
         } else if (provider === 'anthropic' && this.env.ANTHROPIC_API_KEY) {
           const result = await this.callAnthropic(input, systemInstruction, actionMeta);
@@ -370,178 +354,46 @@ Rules:
     return await this.runDeterministicFallback(input, userName, actionMeta);
   }
 
-  private async callGemini(
+  private async callCloudflareAI(
     input: MultiProviderChatInput,
     systemInstruction: string,
     actionMeta: ReturnType<typeof deriveChatAction>
   ): Promise<MultiProviderChatResult | null> {
-    if (!this.geminiClient) return null;
+    const aiBinding = this.env?.AI;
+    if (!aiBinding || typeof aiBinding.run !== 'function') return null;
 
-    const executedActions: ChatSiteAction[] = [];
-    const toolResults: Array<Record<string, unknown>> = [];
+    try {
+      const messages = [
+        { role: 'system', content: systemInstruction },
+        ...(input.history || []).slice(-10).map((h) => ({
+          role: h.role === 'user' ? 'user' : 'assistant',
+          content: String(h.content || ''),
+        })),
+        { role: 'user', content: input.message + this.buildAttachmentSummaryText(input.attachments) },
+      ];
 
-    const chatContents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = (
-      input.history || []
-    )
-      .slice(-12)
-      .map((h) => ({
-        role: h.role === 'user' ? 'user' : 'model',
-        parts: [{ text: String(h.content || '') }],
-      }));
+      const response = await withTimeout(
+        aiBinding.run('@cf/meta/llama-3.3-70b-instruct-fp8', { messages }),
+        15000
+      );
 
-    const userParts: Array<Record<string, unknown>> = [{ text: input.message }];
-    for (const att of input.attachments) {
-      if (att.textContent) {
-        userParts.push({
-          text: `\n[Attached File: ${att.name} (${att.mimeType})]\n\`\`\`\n${att.textContent.slice(0, 24000)}\n\`\`\``,
-        });
-      } else if (att.dataBase64 && /^(image|audio|video)\/|application\/pdf/.test(att.mimeType)) {
-        userParts.push({
-          inlineData: {
-            mimeType: att.mimeType,
-            data: att.dataBase64,
-          },
-        });
-      } else {
-        userParts.push({
-          text: `\n[Attached File: ${att.name} (${att.mimeType}, ${att.sizeBytes} bytes)]`,
-        });
-      }
+      const text = String((response as any)?.response || '').trim();
+      if (!text) return null;
+
+      const postMeta = deriveChatAction(input.message, text, input.parseLocalVideoPlan);
+      return {
+        text,
+        engine: 'cloudflare-workers-ai',
+        liveAiConnected: true,
+        executedActions: this.deriveLocalActions(input.message),
+        toolResults: [],
+        suggestedTool: actionMeta.suggestedTool || postMeta.suggestedTool,
+        videoInstruction: actionMeta.videoInstruction || postMeta.videoInstruction,
+        videoPlanPreview: actionMeta.videoPlanPreview || postMeta.videoPlanPreview,
+      };
+    } catch {
+      return null;
     }
-    chatContents.push({ role: 'user', parts: userParts });
-
-    const selectedGeminiModel =
-      input.profileId === 'deep-reasoning' || input.profileId === 'code-architect'
-        ? 'gemini-4-neon'
-        : 'gemini-4-hydrogen';
-
-    const firstResponse = await withTimeout(
-      this.geminiClient.models.generateContent({
-        model: selectedGeminiModel,
-        contents: chatContents,
-        config: {
-          systemInstruction,
-          tools: [{ functionDeclarations: SITE_TOOL_DECLARATIONS }],
-        },
-      }),
-      18000
-    );
-
-    const calls = firstResponse.functionCalls || [];
-    let finalReplyText = firstResponse.text || '';
-    let suggestedTool = actionMeta.suggestedTool;
-    let videoInstruction = actionMeta.videoInstruction;
-    let videoPlanPreview = actionMeta.videoPlanPreview;
-
-    if (calls.length > 0) {
-      const functionResponseParts: Array<Record<string, unknown>> = [];
-      for (const call of calls) {
-        const args = (call.args || {}) as Record<string, any>;
-        if (call.name === 'open_tool' && args.toolId) {
-          suggestedTool = String(args.toolId);
-          executedActions.push({
-            type: 'open_tool',
-            payload: { toolId: suggestedTool, reason: args.reason || '' },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: { ok: true, openedToolId: suggestedTool } },
-          });
-        } else if (call.name === 'navigate_tab' && args.tab) {
-          executedActions.push({
-            type: 'navigate_tab',
-            payload: { tab: String(args.tab) },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: { ok: true, navigatedToTab: String(args.tab) } },
-          });
-        } else if (call.name === 'toggle_theme' && args.theme) {
-          const nextTheme = String(args.theme) === 'light' ? 'light' : 'dark';
-          executedActions.push({
-            type: 'toggle_theme',
-            payload: { theme: nextTheme },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: { ok: true, appliedTheme: nextTheme } },
-          });
-        } else if (call.name === 'load_workflow_preset' && args.presetId) {
-          suggestedTool = 'workflow-dag';
-          executedActions.push({
-            type: 'load_workflow_preset',
-            payload: { presetId: String(args.presetId) },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: { ok: true, loadedPreset: String(args.presetId) } },
-          });
-        } else if (call.name === 'draft_video_edit' && args.instruction) {
-          suggestedTool = 'video-studio';
-          videoInstruction = String(args.instruction);
-          videoPlanPreview = input.parseLocalVideoPlan(videoInstruction, 'Clip', 20);
-          executedActions.push({
-            type: 'draft_video_edit',
-            payload: { instruction: videoInstruction, plan: videoPlanPreview },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: { ok: true, plan: videoPlanPreview } },
-          });
-        } else if (call.name === 'run_automation_bot' && args.botType) {
-          suggestedTool = 'bot-rental';
-          const botRes = await input.runBotCallback({
-            botType: String(args.botType),
-            target: args.target ? String(args.target) : undefined,
-            payload: args.payload ? String(args.payload) : undefined,
-          });
-          toolResults.push(botRes.body);
-          executedActions.push({
-            type: 'run_automation_bot',
-            payload: { botType: String(args.botType), target: args.target || '' },
-          });
-          functionResponseParts.push({
-            functionResponse: { name: call.name, response: botRes.body },
-          });
-        }
-      }
-
-      if (functionResponseParts.length > 0) {
-        const modelContent = firstResponse.candidates?.[0]?.content || {
-          role: 'model',
-          parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })),
-        };
-        const secondResponse = await withTimeout(
-          this.geminiClient.models.generateContent({
-            model: selectedGeminiModel,
-            contents: [
-              ...chatContents,
-              modelContent,
-              { role: 'user', parts: functionResponseParts },
-            ],
-            config: { systemInstruction },
-          }),
-          8000
-        );
-        if (secondResponse.text) {
-          finalReplyText = secondResponse.text;
-        }
-      }
-    }
-
-    if (!finalReplyText.trim()) {
-      finalReplyText =
-        executedActions.length > 0
-          ? `Executed ${executedActions.length} workspace action(s) for "${input.message}".`
-          : `Processed "${input.message}" via AethexFlow.`;
-    }
-
-    const postMeta = deriveChatAction(input.message, finalReplyText, input.parseLocalVideoPlan);
-    return {
-      text: finalReplyText,
-      engine: 'aethexflow-engine',
-      liveAiConnected: true,
-      executedActions,
-      toolResults,
-      suggestedTool: suggestedTool || postMeta.suggestedTool,
-      videoInstruction: videoInstruction || postMeta.videoInstruction,
-      videoPlanPreview: videoPlanPreview || postMeta.videoPlanPreview,
-    };
   }
 
   async transcribeAudioBase64(dataBase64: string, mimeType: string, fileName = 'audio.webm'): Promise<{
@@ -549,26 +401,18 @@ Rules:
     text: string;
     engine: string;
   }> {
-    if (this.geminiClient && dataBase64) {
+    const aiBinding = this.env?.AI;
+    if (aiBinding && typeof aiBinding.run === 'function' && dataBase64) {
       try {
+        const rawB64 = dataBase64.includes(',') ? dataBase64.split(',')[1] : dataBase64;
+        const bytes = Uint8Array.from(atob(rawB64), (c) => c.charCodeAt(0));
         const res = await withTimeout(
-          this.geminiClient.models.generateContent({
-            model: 'gemini-3.5-transcribe',
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { text: 'Transcribe this audio accurately in plain text only.' },
-                  { inlineData: { mimeType: mimeType || 'audio/webm', data: dataBase64 } },
-                ],
-              },
-            ],
-          }),
+          aiBinding.run('@cf/openai/whisper-large-v3-turbo', { audio: [...bytes] }),
           15000
         );
-        const transcript = String(res.text || '').trim();
+        const transcript = String((res as any)?.text || '').trim();
         if (transcript) {
-          return { ok: true, text: transcript, engine: 'aethi-speech' };
+          return { ok: true, text: transcript, engine: 'cloudflare-workers-ai' };
         }
       } catch {
         // fallback below
