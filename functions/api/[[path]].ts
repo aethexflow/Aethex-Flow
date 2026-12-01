@@ -1,3 +1,8 @@
+import { handleTextProcess } from '../../src/functions/api/textProcessor';
+import { handleDataAnalyze } from '../../src/functions/api/dataAnalyzer';
+import { handleWorkflowExecute } from '../../src/functions/api/workflowAutomation';
+import { handleIndependentAIRouter } from '../../src/functions/api/aiRouter';
+
 /**
  * Cloudflare Pages Functions Edge API Handler (/api/*)
  * Handles public studio endpoints + guarded /api/admin/* endpoints for aethexflow.online
@@ -374,6 +379,11 @@ export async function onRequest(context: EdgeContext): Promise<Response> {
       timestamp: new Date().toISOString(),
     });
   }
+
+  if (path === '/api/text-process') return handleTextProcess(request, env);
+  if (path === '/api/data-analyze') return handleDataAnalyze(request, env);
+  if (path === '/api/workflow-execute') return handleWorkflowExecute(request, env);
+  if (path === '/api/ai-router') return handleIndependentAIRouter(request, env);
 
   // Guarded Hidden Admin Endpoints (/api/admin/*)
   if (path.startsWith('/api/admin/')) {

@@ -1,27 +1,12 @@
-name = "aethexflow-studio"
+name = "aethex-flow"
 compatibility_date = "2026-11-01"
 pages_build_output_dir = "./dist"
-
-[assets]
-directory = "./dist"
-not_found_handling = "single-page-application"
 
 [vars]
 APP_ENV = "production"
 APP_VERSION = "4.2.0-cloudflare"
 TARGET_DOMAIN = "aethexflow.online"
-CLOUDFLARED_LOCAL_GATEWAY = "http://127.0.1.1:251"
 
-# Production Secrets (bind via Cloudflare Pages dashboard or `wrangler pages secret put`):
-# - GEMINI_API_KEY
-# - ADMIN_GATEWAY_TOKEN
-# - ANTHROPIC_API_KEY (optional multi-model admin routing)
-# - OPENAI_API_KEY (optional multi-model admin routing)
-# - XAI_API_KEY (optional multi-model admin routing)
-# - CLOUDFLARED_TUNNEL_URL (e.g. https://tunnel.aethexflow.online)
-
-# Bind your Cloudflare D1 database for site updates & audit logs:
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "aethexflow_admin_db"
-# database_id = "YOUR_D1_DATABASE_ID"
+# Configure APP secrets in the Cloudflare Pages dashboard:
+# GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY,
+# AETHI_SHARED_SECRET, CLOUDFLARED_TUNNEL_URL, and ADMIN_GATEWAY_TOKEN.
