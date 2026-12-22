@@ -1,6 +1,6 @@
 name = "aethex-flow"
 compatibility_date = "2026-11-01"
-pages_build_output_dir = "./dist"
+pages_build_output_dir = "./"
 # ...
 [vars]
 AETHI_WORKERS_AI_MODELS = "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/openai/gpt-oss-20b"
