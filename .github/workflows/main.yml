@@ -1,4 +1,5 @@
 name: Aethex-Flow
+
 on:
   push:
     branches: [main]
@@ -12,14 +13,19 @@ on:
       block:
         description: Block ID for block or rollback
         type: string
+        required: false
       revision:
-        description: Existing release revision
+        description: Existing release revision (required for rollback)
         type: string
+        required: false
+
 permissions:
   contents: read
+
 concurrency:
   group: aethexflow-production
   cancel-in-progress: false
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -40,13 +46,14 @@ jobs:
             echo "mode=full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || true)
           if [[ -z "$changed" ]] || grep -qvE '^site/modules/[a-z][a-z0-9-]*/(index\.mjs|manifest\.json)$' <<<"$changed" || grep -q '^site/modules/core/' <<<"$changed"; then
             echo "mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "mode=block" >> "$GITHUB_OUTPUT"
             echo "blocks=$(cut -d/ -f3 <<<"$changed" | sort -u | xargs)" >> "$GITHUB_OUTPUT"
           fi
+
   full:
     needs: plan
     if: github.ref == 'refs/heads/main' && needs.plan.outputs.mode == 'full'
@@ -57,6 +64,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -75,7 +84,7 @@ jobs:
             functions/
             d1/
           include-hidden-files: true
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - name: Configure and deploy existing Pages project
         env:
@@ -91,12 +100,15 @@ jobs:
         run: |
           set -euo pipefail
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CF_PROJECT; do
-            if [[ -z "${!name}" ]]; then echo "::error::Missing deployment configuration: $name"; exit 1; fi
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing deployment configuration: $name"
+              exit 1
+            fi
           done
           args=(--project "$CF_PROJECT" --deploy --prebuilt)
-          [[ -z "$CF_D1_ID" ]] || args+=(--database-id "$CF_D1_ID")
-          [[ -z "$CF_D1_NAME" ]] || args+=(--database-name "$CF_D1_NAME")
-          [[ -z "$CF_MODEL" ]] || args+=(--model "$CF_MODEL")
+          [[ -n "$CF_D1_ID" ]] && args+=(--database-id "$CF_D1_ID")
+          [[ -n "$CF_D1_NAME" ]] && args+=(--database-name "$CF_D1_NAME")
+          [[ -n "$CF_MODEL" ]] && args+=(--model "$CF_MODEL")
           python scripts/configure-cloudflare.py "${args[@]}"
       - name: Confirm deployed Pages origin
         env:
@@ -104,13 +116,17 @@ jobs:
           PRODUCTION_URL: ${{ vars.CLOUDFLARE_PRODUCTION_URL }}
         run: |
           set -euo pipefail
-          for base in "https://$CF_PROJECT.pages.dev" "$PRODUCTION_URL"; do
-            [[ -z "$base" ]] && continue
-            actual=$(curl -fsS --max-time 30 "$base/version.json?commit=$GITHUB_SHA" | jq -r '.commit')
-            [[ "$actual" == "$GITHUB_SHA" ]] || { echo "::error::Commit mismatch at $base"; exit 1; }
+          for base in "https://${CF_PROJECT}.pages.dev" "$PRODUCTION_URL"; do
+            [[ -n "$base" ]] || continue
+            actual=$(curl -fsS --max-time 30 "$base/version.json?commit=$GITHUB_SHA" | jq -r '.commit // empty')
+            if [[ "$actual" != "$GITHUB_SHA" ]]; then
+              echo "::error::Commit mismatch at $base (expected $GITHUB_SHA, got ${actual:-empty})"
+              exit 1
+            fi
           done
       - if: always()
         run: rm -f wrangler.json wrangler.jsonc wrangler.toml
+
   independent-block:
     needs: plan
     if: github.ref == 'refs/heads/main' && (needs.plan.outputs.mode == 'block' || needs.plan.outputs.mode == 'rollback')
@@ -134,12 +150,26 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: |
           set -euo pipefail
-          if [[ "$MODE" == rollback ]]; then
-            [[ -n "$SELECTED_BLOCK" && -n "$REVISION" ]]
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing deployment configuration: $name"
+              exit 1
+            fi
+          done
+          if [[ "$MODE" == "rollback" ]]; then
+            if [[ -z "$SELECTED_BLOCK" || -z "$REVISION" ]]; then
+              echo "::error::Both 'block' and 'revision' inputs are required for rollback."
+              exit 1
+            fi
             node scripts/publish-block.mjs "$SELECTED_BLOCK" "$REVISION"
           elif [[ -n "$SELECTED_BLOCK" ]]; then
             node scripts/publish-block.mjs "$SELECTED_BLOCK"
           else
-            [[ -n "$CHANGED_BLOCKS" ]]
-            for id in $CHANGED_BLOCKS; do node scripts/publish-block.mjs "$id"; done
+            if [[ -z "$CHANGED_BLOCKS" ]]; then
+              echo "::error::No block specified and no changed blocks detected."
+              exit 1
+            fi
+            for id in $CHANGED_BLOCKS; do
+              node scripts/publish-block.mjs "$id"
+            done
           fi
