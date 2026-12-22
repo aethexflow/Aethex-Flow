@@ -1,6 +1,18 @@
 name = "aethex-flow"
 compatibility_date = "2026-11-01"
 pages_build_output_dir = "./dist"
+# ...
+[vars]
+AETHI_WORKERS_AI_MODELS = "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/openai/gpt-oss-20b"
+AF_BRAIN_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+AF_FALLBACK_MODEL = "@cf/openai/gpt-oss-20b"
+AF_PUBLIC_CHAT = "true"
+AF_ROUTER_MODEL = "@cf/zai-org/glm-4.7-flash"
+AF_VISION_MODELS = "@cf/google/gemma-4-26b-a4b-it"
+APP_NAME = "Aethex-Flow"
+APP_VERSION = "1.0.0"
+BOT_NAME = "Aethi"
+# ...
 
 # Manage runtime variables, secrets, and bindings in the Cloudflare Pages
 # dashboard. Keep them out of this file so dashboard settings remain editable.
