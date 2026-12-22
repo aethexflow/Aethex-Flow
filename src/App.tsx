@@ -33,7 +33,7 @@ import {
   subscribeUserActivities,
   addUserActivity,
 } from './utils/firestoreWorkspace';
-import { Menu, Moon, Sun, LogIn, LogOut, PanelLeft } from 'lucide-react';
+import { Menu, Moon, Sun, LogIn, LogOut, PanelLeft, Download } from 'lucide-react';
 
 interface ActivityItem {
   id: string;
@@ -42,7 +42,7 @@ interface ActivityItem {
   status: string;
 }
 
-const ACTIVITY_STORAGE_KEY = 'aethexflow_activity_v42';
+const ACTIVITY_STORAGE_KEY = 'aethexflow_activity_v1';
 
 function isAdminSecretPath(): boolean {
   return typeof window !== 'undefined' && window.location.pathname.startsWith('/admin-gateway-secret');
@@ -134,7 +134,6 @@ export default function App() {
     }
   }, [activityLog, user]);
 
-  // Cloud sync preferences & activity feed when signed in
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
@@ -170,7 +169,6 @@ export default function App() {
     };
   }, [authReady, user?.uid]);
 
-  // Listen for hash route #control-vault-master and path /admin-gateway-secret
   useEffect(() => {
     const syncRoutes = () => {
       if (isAdminSecretPath()) {
@@ -191,7 +189,6 @@ export default function App() {
     };
   }, []);
 
-  // Dynamically enforce <meta name="robots" content="noindex, nofollow"> on unindexed admin routes
   useEffect(() => {
     const head = document.head;
     let robotsMeta = head.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
@@ -208,7 +205,6 @@ export default function App() {
     }
   }, [isAdminGatewayOpen, isMasterVaultOpen]);
 
-  // Global hotkeys: Ctrl+Shift+M (Master Vault), Ctrl+K (Command Palette)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
@@ -258,7 +254,7 @@ export default function App() {
     } else if (toolId === 'workflow-dag') {
       setActiveTab('workflows');
     } else if (toolId === 'bot-rental') {
-      setActiveTab('bots');
+      setActiveTab('tools');
     } else if (toolId === 'ed25519-vault') {
       setActiveTab('settings');
     } else {
@@ -302,7 +298,7 @@ export default function App() {
         setPendingWorkflowPreset(String(act.payload.presetId));
         setActiveTab('workflows');
       } else if (act.type === 'navigate_tab' && act.payload.tab) {
-        const validTabs: NavTab[] = ['home', 'chat', 'studio', 'workflows', 'tools', 'bots', 'settings'];
+        const validTabs: NavTab[] = ['home', 'chat', 'studio', 'workflows', 'tools', 'settings'];
         const target = String(act.payload.tab) as NavTab;
         if (validTabs.includes(target)) {
           setActiveTab(target);
@@ -327,7 +323,6 @@ export default function App() {
     setActiveTab('home');
   };
 
-  // Dedicated isolated route for /admin-gateway-secret (no public nav chrome)
   if (isAdminGatewayOpen) {
     return (
       <div
@@ -429,6 +424,16 @@ export default function App() {
 
           {/* Right Header Controls */}
           <div className="flex items-center gap-2.5">
+            {/* Download aethi Desktop Setup */}
+            <a
+              href="/api/download/aethi"
+              download
+              onClick={() => logActivity('Downloaded aethi Desktop Setup')}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-semibold shadow-sm transition-all"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download aethi</span>
+            </a>
 
             <button
               type="button"
@@ -490,7 +495,7 @@ export default function App() {
                 type="button"
                 onClick={signInWithGoogle}
                 disabled={authBusy}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-sm transition-all disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 text-white text-xs font-bold shadow-sm transition-all disabled:opacity-50"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{authBusy ? 'Signing in...' : 'Sign in'}</span>
@@ -586,21 +591,6 @@ export default function App() {
                       onTogglePin={handleTogglePin}
                       onOpenTool={handleOpenTool}
                       theme={theme}
-                    />
-                  )}
-
-                  {activeTab === 'bots' && (
-                    <BotRentalCreator
-                      theme={theme}
-                      onLogActivity={logActivity}
-                    />
-                  )}
-
-                  {activeTab === 'aethi-hub' && (
-                    <AethiHubDashboard
-                      theme={theme}
-                      onLogActivity={logActivity}
-                      onOpenD1Workflows={() => setIsD1WorkflowsOpen(true)}
                     />
                   )}
 

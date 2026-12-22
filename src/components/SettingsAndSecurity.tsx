@@ -63,6 +63,8 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
   const [localDensity, setLocalDensity] = useState<'comfortable' | 'compact'>(density);
   const [prefSavedToast, setPrefSavedToast] = useState<boolean>(false);
 
+
+
   useEffect(() => {
     setLocalDensity(density);
   }, [density]);
@@ -549,6 +551,8 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
           )}
         </div>
       </div>
+
+
 
       {/* Edge Endpoint Probe & Optional Local Hub Pairing */}
       <div
