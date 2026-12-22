@@ -2,11 +2,5 @@ name = "aethex-flow"
 compatibility_date = "2026-11-01"
 pages_build_output_dir = "./dist"
 
-[vars]
-APP_ENV = "production"
-APP_VERSION = "4.2.0-cloudflare"
-TARGET_DOMAIN = "aethexflow.online"
-
-# Configure APP secrets in the Cloudflare Pages dashboard:
-# GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY,
-# AETHI_SHARED_SECRET, CLOUDFLARED_TUNNEL_URL, and ADMIN_GATEWAY_TOKEN.
+# Manage runtime variables, secrets, and bindings in the Cloudflare Pages
+# dashboard. Keep them out of this file so dashboard settings remain editable.
